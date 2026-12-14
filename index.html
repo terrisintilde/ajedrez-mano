@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Ajedrez con la mano</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#10231c;--ink:#f3ecdf;--acc:#f2b84b;--card:#1a3329}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow:hidden}
+button,input{font:inherit}
+.hide{display:none!important}
+#home{height:100%;overflow:auto;padding:max(24px,env(safe-area-inset-top)) 20px 32px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center}
+h1{font:700 clamp(34px,8vw,52px)/1.05 Fraunces,Georgia,serif;margin:0}
+#home p{max-width:30em;margin:0;opacity:.85}
+.big{width:min(420px,100%);padding:18px;border:0;border-radius:16px;background:var(--acc);color:#1b1408;font-weight:600;font-size:18px;cursor:pointer}
+.big.alt{background:var(--card);color:var(--ink);border:2px solid #2f5747}
+.join{display:flex;gap:8px;width:min(420px,100%)}
+.join input{flex:1;padding:14px;border-radius:12px;border:2px solid #2f5747;background:#0b1813;color:var(--ink);font-size:20px;text-align:center;letter-spacing:.2em}
+.join button{padding:0 18px;border-radius:12px;border:0;background:var(--acc);font-weight:600;color:#1b1408}
+.tips{width:min(420px,100%);text-align:left;background:var(--card);border-radius:14px;padding:14px 18px;font-size:15px}
+.tips li{margin:4px 0}
+#game{position:fixed;inset:0}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+video{display:none}
+#bar{position:absolute;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 8px) 10px 8px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:linear-gradient(#000a,#0000)}
+#status{flex:1 1 160px;font-weight:600;text-shadow:0 1px 3px #000}
+#bar button{min-height:44px;padding:0 14px;border-radius:10px;border:0;background:#000a;color:#fff;font-weight:600;cursor:pointer}
+#code{background:var(--acc);color:#1b1408;border-radius:10px;padding:8px 12px;font-weight:600}
+#msg{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom) + 18px);transform:translateX(-50%);background:#000c;padding:10px 16px;border-radius:12px;max-width:92%;text-align:center}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<section id="home">
+  <h1>Ajedrez con la mano</h1>
+  <p>Apunta la cámara a una mesa vacía. Verás un tablero encima: junta el pulgar y el índice sobre una pieza para agarrarla, muévela y abre los dedos para soltarla.</p>
+  <button class="big" id="bPlay">Jugar con la cámara de este equipo</button>
+  <button class="big alt" id="bView">Ver la partida en esta pantalla</button>
+  <div class="join hide" id="joinBox">
+    <input id="joinCode" inputmode="numeric" maxlength="4" placeholder="Código">
+    <button id="bJoin">Conectar</button>
+  </div>
+  <ul class="tips">
+    <li><b>Celular:</b> “Jugar con la cámara”. Arriba verás un código de 4 dígitos.</li>
+    <li><b>Laptop:</b> “Ver la partida” y escribe ese código. Desde la laptop también puedes mover con el mouse.</li>
+    <li>Pon el celular en alto (un soporte o apoyado en libros) mirando la mesa, con buena luz.</li>
+  </ul>
+</section>
+
+<section id="game" class="hide">
+  <video id="vid" playsinline muted></video>
+  <canvas id="cv"></canvas>
+  <div id="bar">
+    <span id="status">Cargando…</span>
+    <span id="code" class="hide"></span>
+    <button id="bFlip" class="hide">Cambiar cámara</button>
+    <button id="bUndo">Deshacer</button>
+    <button id="bReset">Reiniciar</button>
+  </div>
+  <div id="msg" class="hide"></div>
+</section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script type="module">
+{
+const $ = id => document.getElementById(id);
+const cv = $('cv'), ctx = cv.getContext('2d'), vid = $('vid');
+const game = new Chess();
+const GLYPH = {k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'};
+const FILES = 'abcdefgh';
+
+let mode = null;          // 'cam' (host) | 'view'
+let last = null;          // {from,to}
+let held = null;          // {from, piece:{type,color}}
+let cur = null;           // {u,v,p} cursor in board coords (0..1), p = pinching
+let pinching = false;
+let facing = 'environment';
+let landmarker = null, stream = null;
+let peer = null, conns = [];
+let board = {x:0,y:0,s:100};
+let dpr = 1;
+
+/* ---------- layout ---------- */
+function resize(){
+  dpr = Math.min(window.devicePixelRatio||1, 2);
+  cv.width = innerWidth*dpr; cv.height = innerHeight*dpr;
+  const top = 70, bottom = 70;
+  const s = Math.min(innerWidth*0.94, (innerHeight-top-bottom)*0.98);
+  board = {x:(innerWidth-s)/2, y: top + (innerHeight-top-bottom-s)/2, s};
+}
+addEventListener('resize', resize);
+
+/* ---------- chess helpers ---------- */
+function sqAt(u,v){
+  if(u<0||u>=1||v<0||v>=1) return null;
+  const c = Math.floor(u*8), r = Math.floor(v*8);
+  return FILES[c] + (8-r);
+}
+function sqXY(sq){
+  const c = FILES.indexOf(sq[0]), r = 8 - +sq[1];
+  return {x: board.x + c*board.s/8, y: board.y + r*board.s/8};
+}
+function statusText(){
+  const t = game.turn()==='w' ? 'blancas' : 'negras';
+  if(game.in_checkmate()) return `¡Jaque mate! Ganan las ${game.turn()==='w'?'negras':'blancas'}`;
+  if(game.in_stalemate()) return 'Tablas por ahogado';
+  if(game.in_draw()) return 'Tablas';
+  return `Turno de las ${t}` + (game.in_check() ? ' — ¡jaque!' : '');
+}
+function tryMove(from,to){
+  if(!from || !to || from===to) return false;
+  const m = game.move({from,to,promotion:'q'});
+  if(m){ last = {from,to}; return true; }
+  return false;
+}
+function grab(sq){
+  const p = sq && game.get(sq);
+  if(p && p.color===game.turn() && !game.game_over()) held = {from:sq, piece:p};
+}
+function drop(sq){
+  if(!held) return;
+  const ok = tryMove(held.from, sq);
+  if(!ok && sq && sq!==held.from) flash('Movimiento no válido');
+  held = null;
+  if(mode!=='view') broadcast(true);
+}
+
+/* ---------- drawing ---------- */
+function drawVideo(){
+  if(!vid.videoWidth) return false;
+  const vw = vid.videoWidth, vh = vid.videoHeight;
+  const k = Math.max(innerWidth/vw, innerHeight/vh);
+  const w = vw*k, h = vh*k, x = (innerWidth-w)/2, y = (innerHeight-h)/2;
+  ctx.save();
+  if(facing==='user'){ ctx.translate(innerWidth,0); ctx.scale(-1,1); }
+  ctx.drawImage(vid, facing==='user' ? innerWidth-x-w : x, y, w, h);
+  ctx.restore();
+  return {vw,vh,k,x,y,w,h};
+}
+function drawPiece(p, cx, cy, size, lift){
+  ctx.font = `${size}px "Segoe UI Symbol","Noto Sans Symbols 2","DejaVu Sans",serif`;
+  ctx.textAlign='center'; ctx.textBaseline='middle';
+  const g = GLYPH[p.type] + '︎';
+  if(lift){ ctx.shadowColor='#0008'; ctx.shadowBlur=size*0.3; ctx.shadowOffsetY=size*0.15; }
+  ctx.lineWidth = size*0.06; ctx.lineJoin='round';
+  ctx.strokeStyle = p.color==='w' ? '#2a1d10' : '#f3ecdf';
+  ctx.fillStyle = p.color==='w' ? '#fffaf0' : '#1b1410';
+  ctx.strokeText(g, cx, cy+size*0.04);
+  ctx.fillText(g, cx, cy+size*0.04);
+  ctx.shadowColor='transparent'; ctx.shadowBlur=0; ctx.shadowOffsetY=0;
+}
+function drawBoard(overVideo){
+  const {x,y,s} = board, q = s/8;
+  const a = overVideo ? 0.72 : 1;
+  ctx.fillStyle = `rgba(40,25,12,${overVideo?0.5:1})`;
+  ctx.fillRect(x-q*0.18, y-q*0.18, s+q*0.36, s+q*0.36);
+  const legal = held ? game.moves({square:held.from, verbose:true}).map(m=>m.to) : [];
+  const hover = cur ? sqAt(cur.u,cur.v) : null;
+  for(let r=0;r<8;r++) for(let c=0;c<8;c++){
+    const light = (r+c)%2===0, sq = FILES[c]+(8-r);
+    ctx.fillStyle = light ? `rgba(238,217,181,${a})` : `rgba(176,124,79,${a})`;
+    ctx.fillRect(x+c*q, y+r*q, q, q);
+    if(last && (sq===last.from||sq===last.to)){ ctx.fillStyle='rgba(242,184,75,.45)'; ctx.fillRect(x+c*q,y+r*q,q,q); }
+    if(held && sq===held.from){ ctx.fillStyle='rgba(60,160,110,.45)'; ctx.fillRect(x+c*q,y+r*q,q,q); }
+    if(hover===sq && held){ ctx.strokeStyle='#f2b84b'; ctx.lineWidth=3; ctx.strokeRect(x+c*q+1.5,y+r*q+1.5,q-3,q-3); }
+  }
+  // coordinates
+  ctx.fillStyle = overVideo ? '#fff' : '#d9c7a8';
+  ctx.font = `600 ${Math.max(10,q*0.16)}px Inter,sans-serif`; ctx.textAlign='center'; ctx.textBaseline='middle';
+  for(let i=0;i<8;i++){
+    ctx.fillText(FILES[i], x+i*q+q/2, y+s+q*0.09);
+    ctx.fillText(8-i, x-q*0.09, y+i*q+q/2);
+  }
+  // pieces
+  const bd = game.board();
+  for(let r=0;r<8;r++) for(let c=0;c<8;c++){
+    const p = bd[r][c]; if(!p) continue;
+    if(held && FILES[c]+(8-r)===held.from) continue;
+    drawPiece(p, x+c*q+q/2, y+r*q+q/2, q*0.82, false);
+  }
+  // legal dots
+  for(const sq of legal){
+    const {x:sx,y:sy} = sqXY(sq);
+    ctx.fillStyle = game.get(sq) ? 'rgba(200,40,40,.55)' : 'rgba(20,90,60,.6)';
+    ctx.beginPath(); ctx.arc(sx+q/2, sy+q/2, q*0.14, 0, Math.PI*2); ctx.fill();
+  }
+  // held piece follows cursor
+  if(held && cur) drawPiece(held.piece, x+cur.u*s, y+cur.v*s - q*0.15, q*0.95, true);
+  // cursor
+  if(cur){
+    const cx = x+cur.u*s, cy = y+cur.v*s;
+    ctx.beginPath(); ctx.arc(cx, cy, cur.p ? q*0.12 : q*0.2, 0, Math.PI*2);
+    ctx.lineWidth = 3; ctx.strokeStyle = cur.p ? '#f2b84b' : '#ffffff';
+    ctx.fillStyle = cur.p ? 'rgba(242,184,75,.35)' : 'rgba(255,255,255,.15)';
+    ctx.fill(); ctx.stroke();
+  }
+}
+
+/* ---------- hand tracking ---------- */
+const smooth = {x:null,y:null};
+function handFrame(geo){
+  if(!landmarker || !geo || vid.readyState<2) return;
+  const res = landmarker.detectForVideo(vid, performance.now());
+  const lm = res.landmarks && res.landmarks[0];
+  if(!lm){ cur = null; if(pinching){ pinching=false; drop(null);} return; }
+  const th = lm[4], ix = lm[8], wr = lm[0], mid = lm[9];
+  const d = Math.hypot(th.x-ix.x, th.y-ix.y);
+  const hand = Math.hypot(wr.x-mid.x, wr.y-mid.y) || 0.1;
+  const ratio = d/hand;
+  // pinch with hysteresis
+  const was = pinching;
+  if(!pinching && ratio < 0.33) pinching = true;
+  else if(pinching && ratio > 0.5) pinching = false;
+  // point = midpoint of thumb & index, in screen px
+  let nx = (th.x+ix.x)/2, ny = (th.y+ix.y)/2;
+  if(facing==='user') nx = 1-nx;
+  const px = geo.x + nx*geo.w, py = geo.y + ny*geo.h;
+  const k = 0.45;
+  smooth.x = smooth.x==null ? px : smooth.x + (px-smooth.x)*k;
+  smooth.y = smooth.y==null ? py : smooth.y + (py-smooth.y)*k;
+  cur = {u:(smooth.x-board.x)/board.s, v:(smooth.y-board.y)/board.s, p:pinching};
+  if(pinching && !was) grab(sqAt(cur.u,cur.v));
+  if(!pinching && was) drop(sqAt(cur.u,cur.v));
+}
+
+async function startCamera(){
+  if(stream) stream.getTracks().forEach(t=>t.stop());
+  try{
+    stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:facing, width:{ideal:1280}, height:{ideal:720}}, audio:false});
+  }catch(e){
+    flash('No se pudo abrir la cámara. Revisa los permisos (y que la página esté en https).', 8000);
+    return;
+  }
+  vid.srcObject = stream; await vid.play();
+}
+async function loadModel(){
+  setStatus('Cargando detector de manos…');
+  const V = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+  const {HandLandmarker, FilesetResolver} = await import(V + '/vision_bundle.mjs');
+  const fs = await FilesetResolver.forVisionTasks(V + '/wasm');
+  const opts = d => ({baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task', delegate:d}, runningMode:'VIDEO', numHands:1, minHandDetectionConfidence:0.5, minTrackingConfidence:0.5});
+  try{ landmarker = await HandLandmarker.createFromOptions(fs, opts('GPU')); }
+  catch{ landmarker = await HandLandmarker.createFromOptions(fs, opts('CPU')); }
+}
+
+/* ---------- networking (PeerJS / WebRTC) ---------- */
+let lastSend = 0;
+function payload(){
+  return {t:'s', fen:game.fen(), last, cur, held: held ? {from:held.from, piece:held.piece} : null};
+}
+function broadcast(force){
+  const now = performance.now();
+  if(!force && now-lastSend < 40) return;
+  lastSend = now;
+  const p = payload();
+  conns.forEach(c=>{ if(c.open) c.send(p); });
+}
+function hostPeer(){
+  const code = String(Math.floor(1000+Math.random()*9000));
+  try{ peer = new Peer('ajedrez-mano-' + code); }catch{ return; }
+  peer.on('open', ()=>{ $('code').textContent = 'Código: ' + code; $('code').classList.remove('hide'); });
+  peer.on('error', e=>{ if(e.type==='unavailable-id'){ peer.destroy(); hostPeer(); } });
+  peer.on('connection', c=>{
+    conns.push(c);
+    c.on('open', ()=>{ flash('Pantalla conectada'); broadcast(true); });
+    c.on('data', m=>{
+      if(m.t==='m'){ tryMove(m.from, m.to); broadcast(true); }
+      if(m.t==='undo') doUndo();
+      if(m.t==='reset') doReset();
+    });
+    c.on('close', ()=>{ conns = conns.filter(x=>x!==c); });
+  });
+}
+function joinPeer(code){
+  peer = new Peer();
+  peer.on('open', ()=>{
+    const c = peer.connect('ajedrez-mano-' + code, {reliable:true});
+    conns = [c];
+    c.on('open', ()=>{ setStatus('Conectado'); flash('Conectado al celular'); });
+    c.on('data', m=>{
+      if(m.t!=='s') return;
+      if(m.fen !== game.fen()) game.load(m.fen);
+      last = m.last; cur = m.cur;
+      if(!localDrag) held = m.held ? {from:m.held.from, piece:m.held.piece} : null;
+      setStatus(statusText());
+    });
+    c.on('close', ()=>{ setStatus('Desconectado'); flash('Se perdió la conexión'); });
+  });
+  peer.on('error', e=>{ flash(e.type==='peer-unavailable' ? 'No encontré ese código. ¿El celular sigue abierto?' : 'Error de conexión: ' + e.type, 6000); });
+}
+
+/* ---------- mouse / touch fallback ---------- */
+let localDrag = false;
+function evUV(e){ return {u:(e.clientX-board.x)/board.s, v:(e.clientY-board.y)/board.s}; }
+cv.addEventListener('pointerdown', e=>{
+  const {u,v} = evUV(e), sq = sqAt(u,v);
+  grab(sq);
+  if(held){ localDrag = true; cur = {u,v,p:true}; cv.setPointerCapture(e.pointerId); }
+});
+cv.addEventListener('pointermove', e=>{ if(localDrag){ const {u,v}=evUV(e); cur={u,v,p:true}; } });
+cv.addEventListener('pointerup', e=>{
+  if(!localDrag) return;
+  localDrag = false;
+  const {u,v} = evUV(e), to = sqAt(u,v);
+  if(mode==='view' && held){
+    conns[0] && conns[0].open && conns[0].send({t:'m', from:held.from, to});
+    held = null; cur = null;
+  } else { drop(to); cur = null; }
+});
+
+/* ---------- UI ---------- */
+let msgT;
+function flash(t, ms=2200){ const m=$('msg'); m.textContent=t; m.classList.remove('hide'); clearTimeout(msgT); msgT=setTimeout(()=>m.classList.add('hide'), ms); }
+function setStatus(t){ $('status').textContent = t; }
+function doUndo(){ if(game.undo()){ last=null; held=null; broadcast(true);} }
+function doReset(){ game.reset(); last=null; held=null; broadcast(true); }
+$('bUndo').onclick = ()=> mode==='view' ? conns[0]?.send({t:'undo'}) : doUndo();
+$('bReset').onclick = ()=> mode==='view' ? conns[0]?.send({t:'reset'}) : doReset();
+$('bFlip').onclick = async ()=>{ facing = facing==='environment' ? 'user' : 'environment'; smooth.x=null; await startCamera(); };
+$('bView').onclick = ()=>{ $('joinBox').classList.remove('hide'); $('joinCode').focus(); };
+
+function show(){ $('home').classList.add('hide'); $('game').classList.remove('hide'); resize(); }
+
+$('bPlay').onclick = async ()=>{
+  mode = 'cam'; show();
+  $('bFlip').classList.remove('hide');
+  setStatus('Abriendo cámara…');
+  await startCamera();
+  hostPeer();
+  try{ await loadModel(); }catch(e){ flash('No se pudo cargar el detector de manos. Puedes mover con el dedo en la pantalla.', 6000); }
+  setStatus(statusText());
+  flash('Junta pulgar e índice sobre una pieza para agarrarla', 4000);
+  const loop = ()=>{
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    ctx.fillStyle='#10231c'; ctx.fillRect(0,0,innerWidth,innerHeight);
+    const geo = drawVideo();
+    if(!localDrag) handFrame(geo);
+    drawBoard(true);
+    setStatus(statusText());
+    broadcast(false);
+    requestAnimationFrame(loop);
+  };
+  loop();
+};
+$('bJoin').onclick = ()=>{
+  const code = $('joinCode').value.trim();
+  if(!/^\d{4}$/.test(code)){ flash('Escribe los 4 dígitos que aparecen en el celular'); return; }
+  mode = 'view'; show(); setStatus('Conectando…');
+  joinPeer(code);
+  const loop = ()=>{
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    ctx.fillStyle='#10231c'; ctx.fillRect(0,0,innerWidth,innerHeight);
+    drawBoard(false);
+    requestAnimationFrame(loop);
+  };
+  loop();
+};
+$('joinCode').addEventListener('keydown', e=>{ if(e.key==='Enter') $('bJoin').click(); });
+}
+</script>
+</body>
+</html>
