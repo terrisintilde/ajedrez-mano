@@ -4,362 +4,651 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Ajedrez con la mano</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#10231c;--ink:#f3ecdf;--acc:#f2b84b;--card:#1a3329}
+:root{--bg:#10231c;--ink:#f3ecdf;--acc:#f2b84b;--card:#1a3329;--line:#2f5747}
 *{box-sizing:border-box;min-width:0}
-html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow:hidden}
-button,input{font:inherit}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
+button,input,select{font:inherit}
 .hide{display:none!important}
-#home{height:100%;overflow:auto;padding:max(24px,env(safe-area-inset-top)) 20px 32px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center}
-h1{font:700 clamp(34px,8vw,52px)/1.05 Fraunces,Georgia,serif;margin:0}
-#home p{max-width:30em;margin:0;opacity:.85}
-.big{width:min(420px,100%);padding:18px;border:0;border-radius:16px;background:var(--acc);color:#1b1408;font-weight:600;font-size:18px;cursor:pointer}
-.big.alt{background:var(--card);color:var(--ink);border:2px solid #2f5747}
-.join{display:flex;gap:8px;width:min(420px,100%)}
-.join input{flex:1;padding:14px;border-radius:12px;border:2px solid #2f5747;background:#0b1813;color:var(--ink);font-size:20px;text-align:center;letter-spacing:.2em}
-.join button{padding:0 18px;border-radius:12px;border:0;background:var(--acc);font-weight:600;color:#1b1408}
-.tips{width:min(420px,100%);text-align:left;background:var(--card);border-radius:14px;padding:14px 18px;font-size:15px}
-.tips li{margin:4px 0}
-#game{position:fixed;inset:0}
-canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
-video{display:none}
-#bar{position:absolute;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 8px) 10px 8px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:linear-gradient(#000a,#0000)}
-#status{flex:1 1 160px;font-weight:600;text-shadow:0 1px 3px #000}
-#bar button{min-height:44px;padding:0 14px;border-radius:10px;border:0;background:#000a;color:#fff;font-weight:600;cursor:pointer}
-#code{background:var(--acc);color:#1b1408;border-radius:10px;padding:8px 12px;font-weight:600}
-#msg{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom) + 18px);transform:translateX(-50%);background:#000c;padding:10px 16px;border-radius:12px;max-width:92%;text-align:center}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body>
+
+<style>
+#home{height:100%;overflow:auto;padding:max(24px,env(safe-area-inset-top)) 20px 32px;display:flex;flex-direction:column;align-items:center;gap:16px;text-align:center}
+h1{font:700 clamp(34px,8vw,52px)/1.05 Fraunces,Georgia,serif;margin:8px 0 0}
+#home p{max-width:30em;margin:0;opacity:.85}
+.big{width:min(440px,100%);padding:18px;border:0;border-radius:16px;background:var(--acc);color:#1b1408;font-weight:600;font-size:18px;cursor:pointer}
+.big.alt{background:var(--card);color:var(--ink);border:2px solid var(--line)}
+.opts{width:min(440px,100%);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;text-align:left}
+.opts label{font-size:14px;opacity:.85;display:flex;flex-direction:column;gap:4px}
+select,.join input{padding:12px;border-radius:12px;border:2px solid var(--line);background:#0b1813;color:var(--ink);font-size:16px;min-height:48px}
+.join{display:flex;gap:8px;width:min(440px,100%)}
+.join input{flex:1;font-size:20px;text-align:center;letter-spacing:.2em}
+.join button{padding:0 18px;border-radius:12px;border:0;background:var(--acc);font-weight:600;color:#1b1408}
+.tips{width:min(440px,100%);text-align:left;background:var(--card);border-radius:14px;padding:14px 18px 14px 34px;font-size:15px;margin:0}
+.tips li{margin:4px 0}
+</style>
 <section id="home">
   <h1>Ajedrez con la mano</h1>
-  <p>Apunta la cámara a una mesa vacía. Verás un tablero encima: junta el pulgar y el índice sobre una pieza para agarrarla, muévela y abre los dedos para soltarla.</p>
-  <button class="big" id="bPlay">Jugar con la cámara de este equipo</button>
-  <button class="big alt" id="bView">Ver la partida en esta pantalla</button>
+  <p>Un tablero 3D aparece sobre tu mesa en la cámara. Haz la pinza con el pulgar y el índice sobre una pieza para agarrarla, llévala y abre los dedos para soltarla.</p>
+  <div class="opts">
+    <label>Rival
+      <select id="selMode">
+        <option value="ai">Contra la IA (Stockfish)</option>
+        <option value="pvp">Dos jugadores</option>
+      </select>
+    </label>
+    <label>Nivel de la IA
+      <select id="selLevel">
+        <option value="0">Fácil</option>
+        <option value="1" selected>Medio</option>
+        <option value="2">Difícil</option>
+        <option value="3">Máximo</option>
+      </select>
+    </label>
+  </div>
+  <button class="big" id="bPlay">Jugar con la cámara (iPhone)</button>
+  <button class="big alt" id="bView">Ver la partida en esta pantalla (laptop)</button>
   <div class="join hide" id="joinBox">
     <input id="joinCode" inputmode="numeric" maxlength="4" placeholder="Código">
     <button id="bJoin">Conectar</button>
   </div>
-  <ul class="tips">
-    <li><b>Celular:</b> “Jugar con la cámara”. Arriba verás un código de 4 dígitos.</li>
-    <li><b>Laptop:</b> “Ver la partida” y escribe ese código. Desde la laptop también puedes mover con el mouse.</li>
-    <li>Pon el celular en alto (un soporte o apoyado en libros) mirando la mesa, con buena luz.</li>
-  </ul>
+  <ol class="tips">
+    <li><b>iPhone:</b> toca “Jugar con la cámara” y acepta cámara y movimiento.</li>
+    <li>Apunta a la mesa y toca <b>Colocar tablero</b>. Se queda fijo aunque muevas el celular.</li>
+    <li>La primera vez toca <b>Calibrar mano</b> (6 segundos).</li>
+    <li><b>Laptop:</b> “Ver la partida” y escribe el código que sale en el iPhone.</li>
+  </ol>
 </section>
 
+<style>
+#game{position:fixed;inset:0;overflow:hidden;background:#000}
+#stage{position:absolute;transform-origin:center}
+#stage.mirror{transform:scaleX(-1)}
+#ar{width:100%;height:100%;display:block}
+#ov{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#vid{position:absolute;width:2px;height:2px;opacity:0;pointer-events:none}
+#top{position:absolute;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 8px) 12px 18px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:linear-gradient(#000b,#0000);pointer-events:none}
+#status{flex:1 1 150px;font-weight:600;text-shadow:0 1px 3px #000}
+#code{background:var(--acc);color:#1b1408;border-radius:10px;padding:6px 12px;font-weight:600}
+#tools{position:absolute;left:0;right:0;bottom:0;padding:18px 10px calc(env(safe-area-inset-bottom) + 10px);display:flex;flex-wrap:wrap;gap:8px;justify-content:center;background:linear-gradient(#0000,#000b)}
+#tools button{min-height:44px;padding:0 14px;border-radius:12px;border:0;background:#000b;color:#fff;font-weight:600;cursor:pointer;border:1px solid #fff3}
+#tools button.main{background:var(--acc);color:#1b1408}
+#tools button.on{background:#2f6d52}
+#msg{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);background:#000d;padding:14px 20px;border-radius:14px;max-width:88%;text-align:center;font-size:18px;font-weight:600}
+#panel{position:absolute;right:10px;bottom:calc(env(safe-area-inset-bottom) + 130px);background:#000d;border-radius:14px;padding:14px;width:min(300px,90vw);display:flex;flex-direction:column;gap:10px;font-size:14px}
+#panel input{width:100%;accent-color:var(--acc)}
+#remote,#v3d{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+#v3d{background:var(--bg)}
+</style>
 <section id="game" class="hide">
-  <video id="vid" playsinline muted></video>
-  <canvas id="cv"></canvas>
-  <div id="bar">
+  <video id="vid" playsinline muted autoplay></video>
+  <div id="stage"><canvas id="ar"></canvas></div>
+  <video id="remote" class="hide" playsinline muted autoplay></video>
+  <canvas id="v3d" class="hide"></canvas>
+  <canvas id="ov"></canvas>
+  <div id="top">
     <span id="status">Cargando…</span>
     <span id="code" class="hide"></span>
-    <button id="bFlip" class="hide">Cambiar cámara</button>
+  </div>
+  <div id="panel" class="hide">
+    <label>Tamaño del tablero <input type="range" id="rSize" min="0.18" max="0.6" step="0.01"></label>
+    <label>Altura del celular sobre la mesa <input type="range" id="rHeight" min="0.15" max="0.9" step="0.01"></label>
+    <label>Sensibilidad de la pinza <input type="range" id="rSens" min="-0.015" max="0.015" step="0.001" value="0"></label>
+  </div>
+  <div id="tools">
+    <button id="bPlace" class="main">Colocar tablero</button>
+    <button id="bCalib">Calibrar mano</button>
+    <button id="bDebug">Ver mano</button>
+    <button id="bSet">Ajustes</button>
+    <button id="bSwap" class="hide">Vista 3D</button>
     <button id="bUndo">Deshacer</button>
     <button id="bReset">Reiniciar</button>
   </div>
   <div id="msg" class="hide"></div>
 </section>
 
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script type="module">
+import * as THREE from 'three';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 {
 const $ = id => document.getElementById(id);
-const cv = $('cv'), ctx = cv.getContext('2d'), vid = $('vid');
-const game = new Chess();
-const GLYPH = {k:'♚',q:'♛',r:'♜',b:'♝',n:'♞',p:'♟'};
 const FILES = 'abcdefgh';
+const game = new Chess();
+const store = {get(k,d){try{const v=localStorage.getItem('am-'+k);return v==null?d:JSON.parse(v)}catch{return d}}, set(k,v){try{localStorage.setItem('am-'+k,JSON.stringify(v))}catch{}}};
 
-let mode = null;          // 'cam' (host) | 'view'
-let last = null;          // {from,to}
-let held = null;          // {from, piece:{type,color}}
-let cur = null;           // {u,v,p} cursor in board coords (0..1), p = pinching
-let pinching = false;
-let facing = 'environment';
-let landmarker = null, stream = null;
-let peer = null, conns = [];
-let board = {x:0,y:0,s:100};
-let dpr = 1;
-
-/* ---------- layout ---------- */
-function resize(){
-  dpr = Math.min(window.devicePixelRatio||1, 2);
-  cv.width = innerWidth*dpr; cv.height = innerHeight*dpr;
-  const top = 70, bottom = 70;
-  const s = Math.min(innerWidth*0.94, (innerHeight-top-bottom)*0.98);
-  board = {x:(innerWidth-s)/2, y: top + (innerHeight-top-bottom-s)/2, s};
-}
-addEventListener('resize', resize);
-
-/* ---------- chess helpers ---------- */
-function sqAt(u,v){
-  if(u<0||u>=1||v<0||v>=1) return null;
-  const c = Math.floor(u*8), r = Math.floor(v*8);
-  return FILES[c] + (8-r);
-}
-function sqXY(sq){
-  const c = FILES.indexOf(sq[0]), r = 8 - +sq[1];
-  return {x: board.x + c*board.s/8, y: board.y + r*board.s/8};
-}
+/* ================= estado del juego ================= */
+let last = null, held = null, cur = null, anim = null;
+let vsAI = true, aiLevel = 1, aiThinking = false;
 function statusText(){
-  const t = game.turn()==='w' ? 'blancas' : 'negras';
   if(game.in_checkmate()) return `¡Jaque mate! Ganan las ${game.turn()==='w'?'negras':'blancas'}`;
   if(game.in_stalemate()) return 'Tablas por ahogado';
   if(game.in_draw()) return 'Tablas';
-  return `Turno de las ${t}` + (game.in_check() ? ' — ¡jaque!' : '');
+  if(aiThinking) return 'La IA está pensando…';
+  const t = game.turn()==='w' ? 'blancas' : 'negras';
+  const who = vsAI ? (game.turn()==='w' ? 'Tu turno (blancas)' : 'Turno de la IA') : `Turno de las ${t}`;
+  return who + (game.in_check() ? ' — ¡jaque!' : '');
 }
-function tryMove(from,to){
-  if(!from || !to || from===to) return false;
-  const m = game.move({from,to,promotion:'q'});
-  if(m){ last = {from,to}; return true; }
-  return false;
+function sqAt(u,v){
+  if(u==null||u<0||u>=1||v<0||v>=1) return null;
+  return FILES[Math.floor(u*8)] + (8-Math.floor(v*8));
+}
+function sqPos(sq){ return {x:-0.5+(FILES.indexOf(sq[0])+.5)/8, z:-0.5+(8-(+sq[1])+.5)/8}; }
+function canGrab(){ return !game.game_over() && !aiThinking && (!vsAI || game.turn()==='w'); }
+function applyMove(from,to,promo){
+  const m = game.move({from,to,promotion:promo||'q'});
+  if(!m) return false;
+  last = {from,to}; anim = {from,to,t0:performance.now()};
+  sendState(true);
+  if(vsAI && !game.game_over() && game.turn()==='b') setTimeout(aiMove, 250);
+  return true;
 }
 function grab(sq){
   const p = sq && game.get(sq);
-  if(p && p.color===game.turn() && !game.game_over()) held = {from:sq, piece:p};
+  if(p && canGrab() && p.color===game.turn()){ held = {from:sq, piece:p}; buzz(15); }
 }
 function drop(sq){
   if(!held) return;
-  const ok = tryMove(held.from, sq);
-  if(!ok && sq && sq!==held.from) flash('Movimiento no válido');
-  held = null;
-  if(mode!=='view') broadcast(true);
+  const from = held.from; held = null;
+  if(sq && sq!==from){ if(!applyMove(from,sq)) flash('Movimiento no válido',1200); else buzz(25); }
+  sendState(true);
+}
+function buzz(ms){ try{ navigator.vibrate && navigator.vibrate(ms); }catch{} }
+
+/* ================= IA: Stockfish en un worker ================= */
+const LEVELS = [{skill:1,ms:150,depth:3},{skill:7,ms:500,depth:8},{skill:14,ms:1000,depth:14},{skill:20,ms:2000,depth:22}];
+let sf = null, sfReady = false, sfResolve = null;
+function initSF(){
+  try{
+    const src = "importScripts('https://cdnjs.cloudflare.com/ajax/libs/stockfish.js/10.0.2/stockfish.js');";
+    sf = new Worker(URL.createObjectURL(new Blob([src],{type:'application/javascript'})));
+    sf.onmessage = e => {
+      const line = String(e.data);
+      if(line==='uciok' || line==='readyok') sfReady = true;
+      if(line.startsWith('bestmove') && sfResolve){ const r=sfResolve; sfResolve=null; r(line.split(' ')[1]); }
+    };
+    sf.onerror = () => { sf = null; };
+    sf.postMessage('uci'); sf.postMessage('isready');
+  }catch{ sf = null; }
+}
+function sfBest(fen){
+  return new Promise(res => {
+    if(!sf || !sfReady){ res(null); return; }
+    const L = LEVELS[aiLevel];
+    sfResolve = res;
+    sf.postMessage('setoption name Skill Level value ' + L.skill);
+    sf.postMessage('position fen ' + fen);
+    sf.postMessage(`go depth ${L.depth} movetime ${L.ms}`);
+    setTimeout(()=>{ if(sfResolve===res){ sf.postMessage('stop'); } }, L.ms + 4000);
+  });
+}
+// respaldo simple si Stockfish no carga
+const VAL = {p:1,n:3,b:3.2,r:5,q:9,k:0};
+function evalB(g){ let s=0; for(const row of g.board()) for(const p of row) if(p) s += (p.color==='b'?1:-1)*VAL[p.type]; return s; }
+function mini(g,d,a,b,max){
+  if(d===0||g.game_over()){ if(g.in_checkmate()) return max?-99:99; return evalB(g); }
+  for(const m of g.moves()){ g.move(m); const v=mini(g,d-1,a,b,!max); g.undo();
+    if(max){ if(v>a) a=v; } else { if(v<b) b=v; } if(a>=b) break; }
+  return max?a:b;
+}
+function fallbackMove(){
+  const g = new Chess(game.fen()); let best=null, bv=-1e9;
+  const ms = g.moves(); ms.sort(()=>Math.random()-.5);
+  for(const m of ms){ g.move(m); const v = mini(g, aiLevel>=2?2:1, -1e9, 1e9, false); g.undo(); if(v>bv){bv=v;best=m;} }
+  return best;
+}
+async function aiMove(){
+  if(game.game_over() || game.turn()!=='b') return;
+  aiThinking = true; sendState(true);
+  const t0 = performance.now();
+  let uci = await sfBest(game.fen());
+  const wait = 450 - (performance.now()-t0); if(wait>0) await new Promise(r=>setTimeout(r,wait));
+  aiThinking = false;
+  if(uci && uci!=='(none)'){ applyMove(uci.slice(0,2), uci.slice(2,4), uci[4]); }
+  else { const san = fallbackMove(); if(san){ const m = game.move(san); game.undo(); applyMove(m.from,m.to,m.promotion); } }
 }
 
-/* ---------- drawing ---------- */
-function drawVideo(){
-  if(!vid.videoWidth) return false;
-  const vw = vid.videoWidth, vh = vid.videoHeight;
-  const k = Math.max(innerWidth/vw, innerHeight/vh);
-  const w = vw*k, h = vh*k, x = (innerWidth-w)/2, y = (innerHeight-h)/2;
-  ctx.save();
-  if(facing==='user'){ ctx.translate(innerWidth,0); ctx.scale(-1,1); }
-  ctx.drawImage(vid, facing==='user' ? innerWidth-x-w : x, y, w, h);
-  ctx.restore();
-  return {vw,vh,k,x,y,w,h};
-}
-function drawPiece(p, cx, cy, size, lift){
-  ctx.font = `${size}px "Segoe UI Symbol","Noto Sans Symbols 2","DejaVu Sans",serif`;
-  ctx.textAlign='center'; ctx.textBaseline='middle';
-  const g = GLYPH[p.type] + '︎';
-  if(lift){ ctx.shadowColor='#0008'; ctx.shadowBlur=size*0.3; ctx.shadowOffsetY=size*0.15; }
-  ctx.lineWidth = size*0.06; ctx.lineJoin='round';
-  ctx.strokeStyle = p.color==='w' ? '#2a1d10' : '#f3ecdf';
-  ctx.fillStyle = p.color==='w' ? '#fffaf0' : '#1b1410';
-  ctx.strokeText(g, cx, cy+size*0.04);
-  ctx.fillText(g, cx, cy+size*0.04);
-  ctx.shadowColor='transparent'; ctx.shadowBlur=0; ctx.shadowOffsetY=0;
-}
-function drawBoard(overVideo){
-  const {x,y,s} = board, q = s/8;
-  const a = overVideo ? 0.72 : 1;
-  ctx.fillStyle = `rgba(40,25,12,${overVideo?0.5:1})`;
-  ctx.fillRect(x-q*0.18, y-q*0.18, s+q*0.36, s+q*0.36);
-  const legal = held ? game.moves({square:held.from, verbose:true}).map(m=>m.to) : [];
-  const hover = cur ? sqAt(cur.u,cur.v) : null;
+/* ================= tablero 3D (compartido iPhone / laptop) ================= */
+function makeBoard3D(){
+  const root = new THREE.Group();
+  const S = 1/8;
+  // tablero
+  const tc = document.createElement('canvas'); tc.width = tc.height = 1024;
+  const g = tc.getContext('2d');
   for(let r=0;r<8;r++) for(let c=0;c<8;c++){
-    const light = (r+c)%2===0, sq = FILES[c]+(8-r);
-    ctx.fillStyle = light ? `rgba(238,217,181,${a})` : `rgba(176,124,79,${a})`;
-    ctx.fillRect(x+c*q, y+r*q, q, q);
-    if(last && (sq===last.from||sq===last.to)){ ctx.fillStyle='rgba(242,184,75,.45)'; ctx.fillRect(x+c*q,y+r*q,q,q); }
-    if(held && sq===held.from){ ctx.fillStyle='rgba(60,160,110,.45)'; ctx.fillRect(x+c*q,y+r*q,q,q); }
-    if(hover===sq && held){ ctx.strokeStyle='#f2b84b'; ctx.lineWidth=3; ctx.strokeRect(x+c*q+1.5,y+r*q+1.5,q-3,q-3); }
+    g.fillStyle = (r+c)%2===0 ? '#ecd8b4' : '#a86f45';
+    g.fillRect(c*128, r*128, 128, 128);
   }
-  // coordinates
-  ctx.fillStyle = overVideo ? '#fff' : '#d9c7a8';
-  ctx.font = `600 ${Math.max(10,q*0.16)}px Inter,sans-serif`; ctx.textAlign='center'; ctx.textBaseline='middle';
-  for(let i=0;i<8;i++){
-    ctx.fillText(FILES[i], x+i*q+q/2, y+s+q*0.09);
-    ctx.fillText(8-i, x-q*0.09, y+i*q+q/2);
+  g.globalAlpha = .08; for(let i=0;i<2500;i++){ g.fillStyle = Math.random()<.5?'#000':'#fff'; g.fillRect(Math.random()*1024, Math.random()*1024, 40*Math.random(), 1.5); }
+  const tex = new THREE.CanvasTexture(tc); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const top = new THREE.Mesh(new THREE.PlaneGeometry(1,1), new THREE.MeshStandardMaterial({map:tex, roughness:.55}));
+  top.rotation.x = -Math.PI/2; top.position.y = 0.0006; top.receiveShadow = true; root.add(top);
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(1.12,0.045,1.12), new THREE.MeshStandardMaterial({color:0x4a2c18, roughness:.5}));
+  frame.position.y = -0.0225; frame.castShadow = true; frame.receiveShadow = true; root.add(frame);
+  // letras y números en el marco
+  const lc = document.createElement('canvas'); lc.width = lc.height = 1024; const l = lc.getContext('2d');
+  l.fillStyle='#e9d3ae'; l.font='600 26px Inter,sans-serif'; l.textAlign='center'; l.textBaseline='middle';
+  const k = 1024/1.12, off = 0.06*k;
+  const inner = 1024-2*off;
+  for(let i=0;i<8;i++){ l.fillText(FILES[i], off+(i+.5)*inner/8, 1024-off/2); l.fillText(String(8-i), off/2, off+(i+.5)*inner/8); }
+  const ltex = new THREE.CanvasTexture(lc); ltex.colorSpace = THREE.SRGBColorSpace;
+  const labels = new THREE.Mesh(new THREE.PlaneGeometry(1.12,1.12), new THREE.MeshBasicMaterial({map:ltex, transparent:true}));
+  labels.rotation.x = -Math.PI/2; labels.position.y = 0.0004; root.add(labels);
+  // sombra sobre la mesa real
+  const sh = new THREE.Mesh(new THREE.PlaneGeometry(4,4), new THREE.ShadowMaterial({opacity:.38}));
+  sh.rotation.x = -Math.PI/2; sh.position.y = -0.045; sh.receiveShadow = true; root.add(sh);
+  // luces
+  const light = new THREE.DirectionalLight(0xffffff, 2.4);
+  light.position.set(0.5, 2.2, 1.1); light.castShadow = true;
+  light.shadow.mapSize.set(1024,1024);
+  Object.assign(light.shadow.camera, {left:-1,right:1,top:1,bottom:-1,near:.1,far:6});
+  light.shadow.bias = -0.0008; light.shadow.normalBias = 0.01;
+  root.add(light); root.add(light.target);
+  root.add(new THREE.HemisphereLight(0xfff4e0, 0x3a2a1a, 1.3));
+
+  // piezas
+  const mW = new THREE.MeshStandardMaterial({color:0xf3e6cc, roughness:.38, metalness:.02});
+  const mB = new THREE.MeshStandardMaterial({color:0x2a211c, roughness:.32, metalness:.05});
+  const geoCache = {};
+  const lathe = (key, pts) => geoCache[key] || (geoCache[key] = new THREE.LatheGeometry(pts.map(([r,y])=>new THREE.Vector2(r*S,y*S)), 32));
+  const sphere = new THREE.SphereGeometry(S,24,16);
+  const base = [[0,0],[.37,0],[.37,.07],[.33,.11],[.34,.15],[.27,.2]];
+  function part(geo, mat, y, sc){ const m = new THREE.Mesh(geo, mat); m.position.y = y*S; if(sc) m.scale.set(...sc); m.castShadow = true; m.receiveShadow = true; return m; }
+  function buildPiece(type, color){
+    const mat = color==='w' ? mW : mB, gp = new THREE.Group();
+    if(type==='p'){ gp.add(part(lathe('p',[...base,[.16,.32],[.11,.5],[.2,.54],[.12,.58],[0,.58]]),mat,0)); gp.add(part(sphere,mat,.72,[.16,.16,.16])); }
+    if(type==='r'){ gp.add(part(lathe('r',[...base,[.23,.3],[.21,.72],[.28,.75],[.28,.95],[.2,.95],[.2,.88],[0,.88]]),mat,0));
+      for(let i=0;i<4;i++){ const b = part(new THREE.BoxGeometry(.11*S,.12*S,.1*S),mat,.99); const a=i*Math.PI/2+Math.PI/4; b.position.x=Math.cos(a)*.22*S; b.position.z=Math.sin(a)*.22*S; b.rotation.y=-a; gp.add(b);} }
+    if(type==='b'){ gp.add(part(lathe('b',[...base,[.16,.35],[.1,.68],[.2,.72],[.11,.77],[0,.77]]),mat,0)); gp.add(part(sphere,mat,.95,[.15,.22,.15])); gp.add(part(sphere,mat,1.2,[.05,.05,.05])); }
+    if(type==='q'){ gp.add(part(lathe('q',[...base,[.18,.35],[.11,.85],[.23,.92],[.15,.98],[.22,1.1],[0,1.06]]),mat,0)); gp.add(part(sphere,mat,1.15,[.07,.07,.07])); }
+    if(type==='k'){ gp.add(part(lathe('k',[...base,[.19,.35],[.12,.9],[.24,.97],[.16,1.04],[.21,1.15],[0,1.15]]),mat,0));
+      gp.add(part(new THREE.BoxGeometry(.06*S,.28*S,.06*S),mat,1.3)); gp.add(part(new THREE.BoxGeometry(.2*S,.06*S,.06*S),mat,1.33)); }
+    if(type==='n'){ gp.add(part(lathe('n',[...base,[.22,.28],[0,.3]]),mat,0));
+      const neck = part(new THREE.BoxGeometry(.22*S,.5*S,.3*S),mat,.5); neck.rotation.x = .25; gp.add(neck);
+      const head = part(new THREE.BoxGeometry(.2*S,.18*S,.42*S),mat,.78); head.position.z = -.12*S; head.rotation.x = -.35; gp.add(head);
+      const ear = part(new THREE.BoxGeometry(.08*S,.12*S,.06*S),mat,.92); ear.position.z = .05*S; gp.add(ear);
+      const mane = part(new THREE.BoxGeometry(.06*S,.45*S,.1*S),mat,.6); mane.position.z = .16*S; mane.rotation.x = .25; gp.add(mane);
+      if(color==='b') gp.rotation.y = Math.PI; }
+    return gp;
   }
-  // pieces
-  const bd = game.board();
-  for(let r=0;r<8;r++) for(let c=0;c<8;c++){
-    const p = bd[r][c]; if(!p) continue;
-    if(held && FILES[c]+(8-r)===held.from) continue;
-    drawPiece(p, x+c*q+q/2, y+r*q+q/2, q*0.82, false);
+  const pieces = new THREE.Group(), marks = new THREE.Group(); root.add(pieces, marks);
+  const hiGeo = new THREE.PlaneGeometry(S,S);
+  const matLast = new THREE.MeshBasicMaterial({color:0xf2b84b, transparent:true, opacity:.45, depthWrite:false});
+  const matFrom = new THREE.MeshBasicMaterial({color:0x3cc28a, transparent:true, opacity:.5, depthWrite:false});
+  const matDot = new THREE.MeshBasicMaterial({color:0x1f9a5f, transparent:true, opacity:.8, depthWrite:false});
+  const matCap = new THREE.MeshBasicMaterial({color:0xd93b3b, transparent:true, opacity:.6, depthWrite:false});
+  const dotGeo = new THREE.CircleGeometry(S*.16, 24), capGeo = new THREE.RingGeometry(S*.36, S*.46, 32);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(S*.28, S*.4, 40), new THREE.MeshBasicMaterial({color:0xffffff, transparent:true, opacity:.9, depthWrite:false}));
+  ring.rotation.x = -Math.PI/2; ring.position.y = .003; root.add(ring);
+  const hover = new THREE.Mesh(hiGeo, new THREE.MeshBasicMaterial({color:0xf2b84b, transparent:true, opacity:.35, depthWrite:false}));
+  hover.rotation.x = -Math.PI/2; hover.position.y = .0025; root.add(hover);
+  let heldMesh = null, key = '', meshAt = {};
+  function flat(geo, mat, x, z, y){ const m = new THREE.Mesh(geo, mat); m.rotation.x = -Math.PI/2; m.position.set(x, y||.002, z); return m; }
+  function update(st){
+    const k2 = st.fen + '|' + (st.held?st.held.from:'') + '|' + (st.last?st.last.from+st.last.to:'');
+    if(k2 !== key){
+      key = k2; pieces.clear(); marks.clear(); meshAt = {};
+      const g2 = new Chess(st.fen), bd = g2.board();
+      for(let r=0;r<8;r++) for(let c=0;c<8;c++){
+        const p = bd[r][c]; if(!p) continue; const sq = FILES[c]+(8-r);
+        if(st.held && sq===st.held.from) continue;
+        const m = buildPiece(p.type, p.color); const {x,z} = sqPos(sq); m.position.set(x,0,z); pieces.add(m); meshAt[sq] = m;
+      }
+      if(st.last) for(const sq of [st.last.from, st.last.to]){ const {x,z}=sqPos(sq); marks.add(flat(hiGeo, matLast, x, z)); }
+      if(st.held){
+        const {x,z} = sqPos(st.held.from); marks.add(flat(hiGeo, matFrom, x, z));
+        for(const mv of g2.moves({square:st.held.from, verbose:true})){ const q=sqPos(mv.to); marks.add(g2.get(mv.to) ? flat(capGeo, matCap, q.x, q.z) : flat(dotGeo, matDot, q.x, q.z)); }
+      }
+      if(heldMesh){ root.remove(heldMesh); heldMesh = null; }
+      if(st.held){ heldMesh = buildPiece(st.held.piece.type, st.held.piece.color); heldMesh.scale.setScalar(1.08); root.add(heldMesh); }
+    }
+    // animación de la última jugada (sobre todo la de la IA)
+    if(st.anim && meshAt[st.anim.to]){
+      const tt = Math.min(1, (performance.now()-st.anim.t0)/380), e = tt<.5 ? 2*tt*tt : 1-(-2*tt+2)**2/2;
+      const a = sqPos(st.anim.from), b = sqPos(st.anim.to);
+      meshAt[st.anim.to].position.set(a.x+(b.x-a.x)*e, Math.sin(Math.PI*e)*0.05, a.z+(b.z-a.z)*e);
+    }
+    const c = st.cur;
+    ring.visible = !!c; hover.visible = false;
+    if(c){
+      ring.position.x = c.u-.5; ring.position.z = c.v-.5;
+      ring.material.color.set(c.p ? 0xf2b84b : 0xffffff); ring.scale.setScalar(c.p ? .75 : 1);
+      const sq = sqAt(c.u,c.v);
+      if(sq){ const q = sqPos(sq); hover.position.x = q.x; hover.position.z = q.z; hover.visible = true; }
+    }
+    if(heldMesh){ heldMesh.visible = !!c; if(c) heldMesh.position.set(c.u-.5, .05, c.v-.5); }
   }
-  // legal dots
-  for(const sq of legal){
-    const {x:sx,y:sy} = sqXY(sq);
-    ctx.fillStyle = game.get(sq) ? 'rgba(200,40,40,.55)' : 'rgba(20,90,60,.6)';
-    ctx.beginPath(); ctx.arc(sx+q/2, sy+q/2, q*0.14, 0, Math.PI*2); ctx.fill();
-  }
-  // held piece follows cursor
-  if(held && cur) drawPiece(held.piece, x+cur.u*s, y+cur.v*s - q*0.15, q*0.95, true);
-  // cursor
-  if(cur){
-    const cx = x+cur.u*s, cy = y+cur.v*s;
-    ctx.beginPath(); ctx.arc(cx, cy, cur.p ? q*0.12 : q*0.2, 0, Math.PI*2);
-    ctx.lineWidth = 3; ctx.strokeStyle = cur.p ? '#f2b84b' : '#ffffff';
-    ctx.fillStyle = cur.p ? 'rgba(242,184,75,.35)' : 'rgba(255,255,255,.15)';
-    ctx.fill(); ctx.stroke();
-  }
+  return {root, update};
+}
+function localState(){ return {fen:game.fen(), last, held, cur, anim}; }
+
+/* ================= orientación del iPhone (giroscopio) ================= */
+const zee = new THREE.Vector3(0,0,1), eul = new THREE.Euler(), qa = new THREE.Quaternion(), qx = new THREE.Quaternion(-Math.sqrt(.5),0,0,Math.sqrt(.5));
+let devQ = null;
+function onOrient(e){
+  if(e.alpha==null) return;
+  const o = ((screen.orientation && screen.orientation.angle) || window.orientation || 0) * Math.PI/180;
+  const q = new THREE.Quaternion();
+  eul.set(e.beta*Math.PI/180, e.alpha*Math.PI/180, -e.gamma*Math.PI/180, 'YXZ');
+  q.setFromEuler(eul); q.multiply(qx); q.multiply(qa.setFromAxisAngle(zee, -o));
+  devQ = q;
+}
+async function askMotion(){
+  try{ if(window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission==='function'){ await DeviceOrientationEvent.requestPermission(); } }catch{}
+  addEventListener('deviceorientation', onOrient);
 }
 
-/* ---------- hand tracking ---------- */
-const smooth = {x:null,y:null};
-function handFrame(geo){
-  if(!landmarker || !geo || vid.readyState<2) return;
+/* ================= modo cámara (iPhone) ================= */
+const vid = $('vid'), arCv = $('ar'), ov = $('ov'), octx = ov.getContext('2d');
+let renderer, scene, camera, board, holder, vtex, stream, landmarker, arStream = null;
+let facing = 'environment', vw = 0, vh = 0, fpx = 1, box = {x:0,y:0,w:1,h:1,k:1};
+let placed = false, placeDir = null, placeYaw = 0;
+let boardSize = store.get('size', 0.32), camHeight = store.get('height', 0.38);
+let debug = false;
+let calib = store.get('calib', {grab:0.032, rel:0.05});
+const FOV_LONG = 66*Math.PI/180;
+
+function layout(){
+  if(!vid.videoWidth) return;
+  if(vid.videoWidth!==vw || vid.videoHeight!==vh){
+    vw = vid.videoWidth; vh = vid.videoHeight;
+    renderer.setSize(vw, vh, false);
+    fpx = Math.max(vw,vh)/2/Math.tan(FOV_LONG/2);
+    camera.aspect = vw/vh; camera.fov = 2*Math.atan(vh/2/fpx)*180/Math.PI; camera.updateProjectionMatrix();
+  }
+  const W = innerWidth, H = innerHeight, k = Math.max(W/vw, H/vh);
+  box = {w:vw*k, h:vh*k, x:(W-vw*k)/2, y:(H-vh*k)/2, k};
+  const st = $('stage').style; st.left = box.x+'px'; st.top = box.y+'px'; st.width = box.w+'px'; st.height = box.h+'px';
+  const d = Math.min(devicePixelRatio||1, 2);
+  if(ov.width !== Math.round(W*d)){ ov.width = Math.round(W*d); ov.height = Math.round(H*d); }
+  octx.setTransform(d,0,0,d,0,0);
+}
+function placeBoard(){
+  const f = new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);
+  if(f.y > -0.25){ flash('Apunta el celular más hacia la mesa y vuelve a tocar “Colocar tablero”', 2600); return; }
+  placeDir = f.clone();
+  const fh = new THREE.Vector3(f.x,0,f.z).normalize();
+  placeYaw = Math.atan2(-fh.x, -fh.z);
+  placed = true; positionBoard();
+  $('bPlace').classList.remove('main'); $('bPlace').textContent = 'Recolocar';
+  flash('¡Listo! Haz la pinza sobre una pieza blanca', 2200);
+}
+function positionBoard(){
+  if(!placeDir) return;
+  const t = camHeight / -placeDir.y;
+  holder.position.copy(placeDir).multiplyScalar(t);
+  holder.rotation.set(0, placeYaw, 0);
+  holder.scale.setScalar(boardSize);
+  holder.visible = true;
+}
+function defaultCamQ(){ return new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.95,0,0)); }
+
+/* ----- mano ----- */
+let pinching = false, cntG = 0, cntR = 0, lostAt = 0, sm = null, lastLm = null, lastDist = null, sens = 0;
+let calibRun = null;
+const LINKS = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+function imgToBoard(px, py){
+  const dir = new THREE.Vector3((px - vw/2)/fpx, -(py - vh/2)/fpx, -1).normalize().applyQuaternion(camera.quaternion);
+  holder.updateMatrixWorld();
+  const planeY = holder.position.y + 0.11*boardSize; // a la altura de la punta de las piezas
+  if(dir.y >= -1e-4) return null;
+  const t = planeY / dir.y; if(t <= 0) return null;
+  const w = dir.multiplyScalar(t);
+  const loc = holder.worldToLocal(w);
+  return {u:loc.x+.5, v:loc.z+.5};
+}
+function handFrame(){
+  if(!landmarker || vid.readyState < 2) return;
   const res = landmarker.detectForVideo(vid, performance.now());
   const lm = res.landmarks && res.landmarks[0];
-  if(!lm){ cur = null; if(pinching){ pinching=false; drop(null);} return; }
-  const th = lm[4], ix = lm[8], wr = lm[0], mid = lm[9];
-  const d = Math.hypot(th.x-ix.x, th.y-ix.y);
-  const hand = Math.hypot(wr.x-mid.x, wr.y-mid.y) || 0.1;
-  const ratio = d/hand;
-  // pinch with hysteresis
+  const wl = res.worldLandmarks && res.worldLandmarks[0];
+  const now = performance.now();
+  if(!lm){
+    lastLm = null; lastDist = null;
+    if(!lostAt) lostAt = now;
+    if(now - lostAt > 450){ cur = null; sm = null; if(pinching){ pinching = false; if(held){ held = null; flash('Se perdió la mano, la pieza volvió a su sitio',1500); sendState(true);} } }
+    return;
+  }
+  lostAt = 0; lastLm = lm;
+  const th = lm[4], ix = lm[8];
+  let dist;
+  if(wl) dist = Math.hypot(wl[4].x-wl[8].x, wl[4].y-wl[8].y, wl[4].z-wl[8].z);
+  else dist = Math.hypot(th.x-ix.x, th.y-ix.y) / (Math.hypot(lm[0].x-lm[9].x, lm[0].y-lm[9].y)||.1) * 0.09;
+  lastDist = dist;
+  if(calibRun){ calibRun.samples.push(dist); return; }
+  const gT = calib.grab + sens, rT = calib.rel + sens;
   const was = pinching;
-  if(!pinching && ratio < 0.33) pinching = true;
-  else if(pinching && ratio > 0.5) pinching = false;
-  // point = midpoint of thumb & index, in screen px
-  let nx = (th.x+ix.x)/2, ny = (th.y+ix.y)/2;
-  if(facing==='user') nx = 1-nx;
-  const px = geo.x + nx*geo.w, py = geo.y + ny*geo.h;
-  const k = 0.45;
-  smooth.x = smooth.x==null ? px : smooth.x + (px-smooth.x)*k;
-  smooth.y = smooth.y==null ? py : smooth.y + (py-smooth.y)*k;
-  cur = {u:(smooth.x-board.x)/board.s, v:(smooth.y-board.y)/board.s, p:pinching};
+  if(!pinching){ cntG = dist < gT ? cntG+1 : 0; if(cntG >= 2){ pinching = true; cntR = 0; } }
+  else { cntR = dist > rT ? cntR+1 : 0; if(cntR >= 3){ pinching = false; cntG = 0; } }
+  // punto de agarre: entre la punta del pulgar y del índice
+  const px = (th.x+ix.x)/2*vw, py = (th.y+ix.y)/2*vh;
+  if(!placed){ cur = null; return; }
+  const b = imgToBoard(px, py);
+  if(!b){ cur = null; return; }
+  if(!sm) sm = {...b};
+  const a = pinching ? .35 : .5; sm.u += (b.u-sm.u)*a; sm.v += (b.v-sm.v)*a;
+  cur = {u:sm.u, v:sm.v, p:pinching};
   if(pinching && !was) grab(sqAt(cur.u,cur.v));
   if(!pinching && was) drop(sqAt(cur.u,cur.v));
+}
+function drawOverlay(){
+  const W = innerWidth, H = innerHeight;
+  octx.clearRect(0,0,W,H);
+  const showHand = debug || calibRun;
+  if(showHand && lastLm){
+    const mir = facing==='user';
+    const P = p => { let x = box.x + p.x*box.w; if(mir) x = W - x; return [x, box.y + p.y*box.h]; };
+    octx.lineWidth = 3; octx.strokeStyle = pinching ? '#f2b84b' : '#7df0b7';
+    octx.beginPath(); for(const [a,b] of LINKS){ const A=P(lastLm[a]), B=P(lastLm[b]); octx.moveTo(...A); octx.lineTo(...B); } octx.stroke();
+    for(let i=0;i<21;i++){ const [x,y]=P(lastLm[i]); octx.fillStyle = (i===4||i===8) ? '#f2b84b' : '#fff'; octx.beginPath(); octx.arc(x,y,(i===4||i===8)?7:4,0,7); octx.fill(); }
+  }
+  if(showHand){
+    // medidor de pinza
+    const x = 16, y = H - 200, w = Math.min(260, W-32), h = 16, maxD = 0.12;
+    octx.fillStyle = '#000b'; octx.fillRect(x-8, y-30, w+16, 62);
+    octx.fillStyle = '#fff'; octx.font = '600 14px Inter,sans-serif'; octx.textAlign='left';
+    octx.fillText(lastDist==null ? 'No veo tu mano' : `Pulgar–índice: ${(lastDist*100).toFixed(1)} cm · ${pinching?'PINZA':'abierta'}`, x, y-12);
+    octx.fillStyle = '#ffffff22'; octx.fillRect(x, y, w, h);
+    if(lastDist!=null){ octx.fillStyle = pinching ? '#f2b84b' : '#7df0b7'; octx.fillRect(x, y, Math.min(1,lastDist/maxD)*w, h); }
+    octx.fillStyle = '#f2b84b'; octx.fillRect(x + (calib.grab+sens)/maxD*w - 1, y-4, 3, h+8);
+    octx.fillStyle = '#fff'; octx.fillRect(x + (calib.rel+sens)/maxD*w - 1, y-4, 3, h+8);
+  }
+}
+async function runCalib(){
+  if(!landmarker){ flash('El detector de manos aún está cargando'); return; }
+  const collect = async (text) => {
+    calibRun = {samples:[]};
+    for(let s=3; s>0; s--){ showMsg(`${text}\n${s}`); await new Promise(r=>setTimeout(r,1000)); }
+    const arr = calibRun.samples.slice(5).sort((a,b)=>a-b); calibRun = null;
+    return arr.length ? arr[Math.floor(arr.length/2)] : null;
+  };
+  const open = await collect('Mano abierta: separa el pulgar y el índice (unos 6–8 cm)');
+  const pin = await collect('Ahora haz la pinza: junta el pulgar y el índice');
+  hideMsg();
+  if(open==null || pin==null){ flash('No vi tu mano bien. Pon la mano dentro de la imagen y con buena luz, e inténtalo otra vez.', 3500); return; }
+  if(open - pin < 0.015){ flash('No noté diferencia entre abierta y pinza. Inténtalo otra vez exagerando un poco.', 3500); return; }
+  calib = {grab: pin + 0.35*(open-pin), rel: pin + 0.6*(open-pin)};
+  store.set('calib', calib);
+  flash(`Calibrado ✓  (pinza ${ (pin*100).toFixed(1) } cm, abierta ${(open*100).toFixed(1)} cm)`, 2600);
 }
 
 async function startCamera(){
   if(stream) stream.getTracks().forEach(t=>t.stop());
-  try{
-    stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:facing, width:{ideal:1280}, height:{ideal:720}}, audio:false});
-  }catch(e){
-    flash('No se pudo abrir la cámara. Revisa los permisos (y que la página esté en https).', 8000);
-    return;
-  }
-  vid.srcObject = stream; await vid.play();
+  const tries = [{facingMode:{exact:facing}, width:{ideal:1280}, height:{ideal:720}}, {facingMode:facing}, true];
+  for(const v of tries){ try{ stream = await navigator.mediaDevices.getUserMedia({video:v, audio:false}); break; }catch{} }
+  if(!stream){ flash('No se pudo abrir la cámara. Revisa el permiso de cámara para Safari en Ajustes.', 8000); return false; }
+  vid.srcObject = stream; try{ await vid.play(); }catch{}
+  $('stage').classList.toggle('mirror', facing==='user');
+  return true;
 }
 async function loadModel(){
-  setStatus('Cargando detector de manos…');
   const V = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
   const {HandLandmarker, FilesetResolver} = await import(V + '/vision_bundle.mjs');
   const fs = await FilesetResolver.forVisionTasks(V + '/wasm');
-  const opts = d => ({baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task', delegate:d}, runningMode:'VIDEO', numHands:1, minHandDetectionConfidence:0.5, minTrackingConfidence:0.5});
+  const opts = d => ({baseOptions:{modelAssetPath:'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task', delegate:d}, runningMode:'VIDEO', numHands:1, minHandDetectionConfidence:.6, minHandPresenceConfidence:.5, minTrackingConfidence:.5});
   try{ landmarker = await HandLandmarker.createFromOptions(fs, opts('GPU')); }
   catch{ landmarker = await HandLandmarker.createFromOptions(fs, opts('CPU')); }
 }
-
-/* ---------- networking (PeerJS / WebRTC) ---------- */
-let lastSend = 0;
-function payload(){
-  return {t:'s', fen:game.fen(), last, cur, held: held ? {from:held.from, piece:held.piece} : null};
+async function startAR(){
+  renderer = new THREE.WebGLRenderer({canvas:arCv, antialias:true, preserveDrawingBuffer:true});
+  renderer.setPixelRatio(1); renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  scene = new THREE.Scene(); camera = new THREE.PerspectiveCamera(50, 9/16, 0.01, 50);
+  camera.quaternion.copy(defaultCamQ());
+  holder = new THREE.Group(); holder.visible = false; scene.add(holder);
+  board = makeBoard3D(); holder.add(board.root);
+  setStatus('Abriendo cámara…');
+  const ok = await startCamera();
+  vtex = new THREE.VideoTexture(vid); vtex.colorSpace = THREE.SRGBColorSpace; scene.background = vtex;
+  if(ok){ try{ arStream = arCv.captureStream ? arCv.captureStream(30) : null; }catch{ arStream = null; } }
+  hostPeer();
+  setStatus('Cargando detector de manos…');
+  loadModel().then(()=>{ setStatus(statusText()); if(!store.get('calib',null)) flash('Primero toca “Calibrar mano”', 3000); })
+             .catch(()=>flash('No se pudo cargar el detector de manos. Revisa tu internet.', 5000));
+  showMsg('Apunta el celular a la mesa y toca “Colocar tablero”');
+  setTimeout(hideMsg, 3500);
+  let tick = 0;
+  const loop = () => {
+    layout();
+    if(devQ) camera.quaternion.slerp(devQ, .45);
+    if(placed) positionBoard();
+    if(vw) handFrame();
+    if(anim && performance.now()-anim.t0 > 420) anim = null;
+    board.update(localState());
+    renderer.render(scene, camera);
+    drawOverlay();
+    if(++tick % 4 === 0){ setStatus(statusText()); sendState(false); }
+    requestAnimationFrame(loop);
+  };
+  loop();
 }
-function broadcast(force){
+
+/* ================= red: iPhone → laptop ================= */
+let peer = null, conns = [], lastSent = 0;
+function sendState(force){
   const now = performance.now();
-  if(!force && now-lastSend < 40) return;
-  lastSend = now;
-  const p = payload();
-  conns.forEach(c=>{ if(c.open) c.send(p); });
+  if(!force && now - lastSent < 60) return;
+  lastSent = now;
+  const p = {t:'s', fen:game.fen(), last, held: held?{from:held.from, piece:held.piece}:null, cur, status:statusText(), anim: anim?{from:anim.from,to:anim.to}:null};
+  conns.forEach(c => { try{ if(c.open) c.send(p); }catch{} });
 }
 function hostPeer(){
-  const code = String(Math.floor(1000+Math.random()*9000));
+  const code = String(Math.floor(1000 + Math.random()*9000));
   try{ peer = new Peer('ajedrez-mano-' + code); }catch{ return; }
-  peer.on('open', ()=>{ $('code').textContent = 'Código: ' + code; $('code').classList.remove('hide'); });
-  peer.on('error', e=>{ if(e.type==='unavailable-id'){ peer.destroy(); hostPeer(); } });
-  peer.on('connection', c=>{
+  peer.on('open', () => { $('code').textContent = 'Código laptop: ' + code; $('code').classList.remove('hide'); });
+  peer.on('error', e => { if(e.type==='unavailable-id'){ peer.destroy(); hostPeer(); } });
+  peer.on('connection', c => {
     conns.push(c);
-    c.on('open', ()=>{ flash('Pantalla conectada'); broadcast(true); });
-    c.on('data', m=>{
-      if(m.t==='m'){ tryMove(m.from, m.to); broadcast(true); }
-      if(m.t==='undo') doUndo();
-      if(m.t==='reset') doReset();
+    c.on('open', () => {
+      flash('Laptop conectada ✓', 1600); sendState(true);
+      if(arStream){ try{ peer.call(c.peer, arStream); }catch{} }
     });
-    c.on('close', ()=>{ conns = conns.filter(x=>x!==c); });
+    c.on('data', m => { if(m.t==='undo') doUndo(); if(m.t==='reset') doReset(); });
+    c.on('close', () => { conns = conns.filter(x => x!==c); });
   });
 }
-function joinPeer(code){
+
+/* ================= modo laptop ================= */
+function startViewer(code){
+  const remote = $('remote'), v3 = $('v3d');
+  ['bPlace','bCalib','bDebug','bSet'].forEach(id => $(id).classList.add('hide'));
+  $('bSwap').classList.remove('hide');
+  $('stage').classList.add('hide');
+  let view = 'cam', haveVideo = false;
+  const r3 = new THREE.WebGLRenderer({canvas:v3, antialias:true});
+  r3.setPixelRatio(Math.min(devicePixelRatio||1,2)); r3.outputColorSpace = THREE.SRGBColorSpace;
+  r3.shadowMap.enabled = true; r3.shadowMap.type = THREE.PCFSoftShadowMap;
+  const sc = new THREE.Scene(); sc.background = new THREE.Color(0x10231c);
+  const cam = new THREE.PerspectiveCamera(40, 1, 0.01, 50); cam.position.set(0, 1.15, 1.25);
+  const ctl = new OrbitControls(cam, v3); ctl.target.set(0,0,0); ctl.enableDamping = true; ctl.maxPolarAngle = 1.45; ctl.minDistance = .8; ctl.maxDistance = 3;
+  const table = new THREE.Mesh(new THREE.CircleGeometry(3,64), new THREE.MeshStandardMaterial({color:0x5b3f2b, roughness:.8}));
+  table.rotation.x = -Math.PI/2; table.position.y = -0.046; table.receiveShadow = true; sc.add(table);
+  const b3 = makeBoard3D(); sc.add(b3.root);
+  let rs = {fen:game.fen(), last:null, held:null, cur:null, anim:null};
+  function setView(v){
+    view = v;
+    remote.classList.toggle('hide', v!=='cam'); v3.classList.toggle('hide', v!=='3d');
+    $('bSwap').textContent = v==='cam' ? 'Vista 3D' : 'Cámara en vivo';
+  }
+  $('bSwap').onclick = () => setView(view==='cam' ? '3d' : 'cam');
+  setView('cam');
   peer = new Peer();
-  peer.on('open', ()=>{
+  peer.on('call', call => {
+    call.answer();
+    call.on('stream', s => { remote.srcObject = s; remote.play().catch(()=>{}); haveVideo = true; setView('cam'); });
+  });
+  peer.on('open', () => {
     const c = peer.connect('ajedrez-mano-' + code, {reliable:true});
     conns = [c];
-    c.on('open', ()=>{ setStatus('Conectado'); flash('Conectado al celular'); });
-    c.on('data', m=>{
+    c.on('open', () => { flash('Conectado al iPhone ✓', 1600); setTimeout(()=>{ if(!haveVideo){ setView('3d'); flash('Mostrando la vista 3D (la cámara en vivo no llegó)', 2500);} }, 6000); });
+    c.on('data', m => {
       if(m.t!=='s') return;
+      if(m.anim && (!rs.anim || rs.anim.from!==m.anim.from || rs.anim.to!==m.anim.to)) m.anim.t0 = performance.now(); else if(m.anim) m.anim.t0 = rs.anim.t0;
       if(m.fen !== game.fen()) game.load(m.fen);
-      last = m.last; cur = m.cur;
-      if(!localDrag) held = m.held ? {from:m.held.from, piece:m.held.piece} : null;
-      setStatus(statusText());
+      rs = m; setStatus(m.status);
     });
-    c.on('close', ()=>{ setStatus('Desconectado'); flash('Se perdió la conexión'); });
+    c.on('close', () => { setStatus('Desconectado'); flash('Se perdió la conexión con el iPhone', 3000); });
   });
-  peer.on('error', e=>{ flash(e.type==='peer-unavailable' ? 'No encontré ese código. ¿El celular sigue abierto?' : 'Error de conexión: ' + e.type, 6000); });
+  peer.on('error', e => flash(e.type==='peer-unavailable' ? 'No encontré ese código. ¿El iPhone sigue con el juego abierto?' : 'Error de conexión: ' + e.type, 6000));
+  const loop = () => {
+    if(view==='3d'){
+      const w = v3.clientWidth, h = v3.clientHeight;
+      if(v3.width !== Math.round(w*r3.getPixelRatio())){ r3.setSize(w,h,false); cam.aspect = w/h; cam.updateProjectionMatrix(); }
+      ctl.update(); b3.update(rs); r3.render(sc, cam);
+    }
+    requestAnimationFrame(loop);
+  };
+  loop();
 }
 
-/* ---------- mouse / touch fallback ---------- */
-let localDrag = false;
-function evUV(e){ return {u:(e.clientX-board.x)/board.s, v:(e.clientY-board.y)/board.s}; }
-cv.addEventListener('pointerdown', e=>{
-  const {u,v} = evUV(e), sq = sqAt(u,v);
-  grab(sq);
-  if(held){ localDrag = true; cur = {u,v,p:true}; cv.setPointerCapture(e.pointerId); }
-});
-cv.addEventListener('pointermove', e=>{ if(localDrag){ const {u,v}=evUV(e); cur={u,v,p:true}; } });
-cv.addEventListener('pointerup', e=>{
-  if(!localDrag) return;
-  localDrag = false;
-  const {u,v} = evUV(e), to = sqAt(u,v);
-  if(mode==='view' && held){
-    conns[0] && conns[0].open && conns[0].send({t:'m', from:held.from, to});
-    held = null; cur = null;
-  } else { drop(to); cur = null; }
-});
-
-/* ---------- UI ---------- */
+/* ================= interfaz ================= */
 let msgT;
-function flash(t, ms=2200){ const m=$('msg'); m.textContent=t; m.classList.remove('hide'); clearTimeout(msgT); msgT=setTimeout(()=>m.classList.add('hide'), ms); }
+function flash(t, ms=2200){ const m = $('msg'); m.textContent = t; m.style.whiteSpace='pre-line'; m.classList.remove('hide'); clearTimeout(msgT); msgT = setTimeout(()=>m.classList.add('hide'), ms); }
+function showMsg(t){ clearTimeout(msgT); const m = $('msg'); m.textContent = t; m.style.whiteSpace='pre-line'; m.classList.remove('hide'); }
+function hideMsg(){ $('msg').classList.add('hide'); }
 function setStatus(t){ $('status').textContent = t; }
-function doUndo(){ if(game.undo()){ last=null; held=null; broadcast(true);} }
-function doReset(){ game.reset(); last=null; held=null; broadcast(true); }
-$('bUndo').onclick = ()=> mode==='view' ? conns[0]?.send({t:'undo'}) : doUndo();
-$('bReset').onclick = ()=> mode==='view' ? conns[0]?.send({t:'reset'}) : doReset();
-$('bFlip').onclick = async ()=>{ facing = facing==='environment' ? 'user' : 'environment'; smooth.x=null; await startCamera(); };
-$('bView').onclick = ()=>{ $('joinBox').classList.remove('hide'); $('joinCode').focus(); };
+function doUndo(){
+  if(aiThinking) return;
+  game.undo(); if(vsAI && game.turn()==='b') game.undo();
+  last = null; held = null; anim = null; sendState(true);
+}
+function doReset(){ if(aiThinking) return; game.reset(); last = null; held = null; anim = null; sendState(true); }
+const isViewer = () => $('bSwap') && !$('bSwap').classList.contains('hide');
+$('bUndo').onclick = () => isViewer() ? conns[0]?.send({t:'undo'}) : doUndo();
+$('bReset').onclick = () => isViewer() ? conns[0]?.send({t:'reset'}) : doReset();
+$('bPlace').onclick = () => placeBoard();
+$('bCalib').onclick = () => runCalib();
+$('bDebug').onclick = () => { debug = !debug; $('bDebug').classList.toggle('on', debug); };
+$('bSet').onclick = () => $('panel').classList.toggle('hide');
+$('rSize').value = boardSize; $('rHeight').value = camHeight;
+$('rSize').oninput = e => { boardSize = +e.target.value; store.set('size', boardSize); };
+$('rHeight').oninput = e => { camHeight = +e.target.value; store.set('height', camHeight); };
+$('rSens').oninput = e => { sens = +e.target.value; };
+$('bView').onclick = () => { $('joinBox').classList.remove('hide'); $('joinCode').focus(); };
+$('selMode').value = store.get('mode','ai'); $('selLevel').value = store.get('level','1');
+const syncOpts = () => { $('selLevel').disabled = $('selMode').value!=='ai'; };
+$('selMode').onchange = syncOpts; syncOpts();
+function show(){ $('home').classList.add('hide'); $('game').classList.remove('hide'); }
 
-function show(){ $('home').classList.add('hide'); $('game').classList.remove('hide'); resize(); }
-
-$('bPlay').onclick = async ()=>{
-  mode = 'cam'; show();
-  $('bFlip').classList.remove('hide');
-  setStatus('Abriendo cámara…');
-  await startCamera();
-  hostPeer();
-  try{ await loadModel(); }catch(e){ flash('No se pudo cargar el detector de manos. Puedes mover con el dedo en la pantalla.', 6000); }
-  setStatus(statusText());
-  flash('Junta pulgar e índice sobre una pieza para agarrarla', 4000);
-  const loop = ()=>{
-    ctx.setTransform(dpr,0,0,dpr,0,0);
-    ctx.fillStyle='#10231c'; ctx.fillRect(0,0,innerWidth,innerHeight);
-    const geo = drawVideo();
-    if(!localDrag) handFrame(geo);
-    drawBoard(true);
-    setStatus(statusText());
-    broadcast(false);
-    requestAnimationFrame(loop);
-  };
-  loop();
+$('bPlay').onclick = () => {
+  askMotion();                       // debe ir primero: iOS pide permiso solo en el toque
+  vsAI = $('selMode').value==='ai'; aiLevel = +$('selLevel').value;
+  store.set('mode', $('selMode').value); store.set('level', $('selLevel').value);
+  if(vsAI) initSF();
+  show(); startAR();
 };
-$('bJoin').onclick = ()=>{
+$('bJoin').onclick = () => {
   const code = $('joinCode').value.trim();
-  if(!/^\d{4}$/.test(code)){ flash('Escribe los 4 dígitos que aparecen en el celular'); return; }
-  mode = 'view'; show(); setStatus('Conectando…');
-  joinPeer(code);
-  const loop = ()=>{
-    ctx.setTransform(dpr,0,0,dpr,0,0);
-    ctx.fillStyle='#10231c'; ctx.fillRect(0,0,innerWidth,innerHeight);
-    drawBoard(false);
-    requestAnimationFrame(loop);
-  };
-  loop();
+  if(!/^\d{4}$/.test(code)){ flash('Escribe los 4 dígitos que salen en el iPhone'); return; }
+  show(); setStatus('Conectando…'); startViewer(code);
 };
-$('joinCode').addEventListener('keydown', e=>{ if(e.key==='Enter') $('bJoin').click(); });
+$('joinCode').addEventListener('keydown', e => { if(e.key==='Enter') $('bJoin').click(); });
 }
 </script>
 </body>
