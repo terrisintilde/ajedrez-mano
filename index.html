@@ -74,8 +74,8 @@ select,.join input{padding:12px;border-radius:12px;border:2px solid var(--line);
 #top{position:absolute;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 8px) 12px 18px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:linear-gradient(#000b,#0000);pointer-events:none}
 #status{flex:1 1 150px;font-weight:600;text-shadow:0 1px 3px #000}
 #code{background:var(--acc);color:#1b1408;border-radius:10px;padding:6px 12px;font-weight:600}
-#tools{position:absolute;left:0;right:0;bottom:0;padding:18px 10px calc(env(safe-area-inset-bottom) + 10px);display:flex;flex-wrap:wrap;gap:8px;justify-content:center;background:linear-gradient(#0000,#000b)}
-#tools button{min-height:44px;padding:0 14px;border-radius:12px;border:0;background:#000b;color:#fff;font-weight:600;cursor:pointer;border:1px solid #fff3}
+#tools{position:absolute;left:0;right:0;bottom:0;padding:10px 6px calc(env(safe-area-inset-bottom) + 6px);display:flex;flex-wrap:wrap;gap:6px;justify-content:center;background:linear-gradient(#0000,#000b)}
+#tools button{min-height:40px;padding:0 11px;font-size:14px;border-radius:11px;border:0;background:#000b;color:#fff;font-weight:600;cursor:pointer;border:1px solid #fff3}
 #tools button.main{background:var(--acc);color:#1b1408}
 #tools button.on{background:#2f6d52}
 #msg{position:absolute;left:50%;top:40%;transform:translate(-50%,-50%);background:#000d;padding:14px 20px;border-radius:14px;max-width:88%;text-align:center;font-size:18px;font-weight:600}
@@ -95,8 +95,7 @@ select,.join input{padding:12px;border-radius:12px;border:2px solid var(--line);
     <span id="code" class="hide"></span>
   </div>
   <div id="panel" class="hide">
-    <label>Tamaño del tablero <input type="range" id="rSize" min="0.18" max="0.6" step="0.01"></label>
-    <label>Altura del celular sobre la mesa <input type="range" id="rHeight" min="0.15" max="0.9" step="0.01"></label>
+    <label>Tamaño del tablero en pantalla <input type="range" id="rSize" min="0.6" max="1.5" step="0.02"></label>
     <label>Sensibilidad de la pinza <input type="range" id="rSens" min="-0.015" max="0.015" step="0.001" value="0"></label>
   </div>
   <div id="tools">
@@ -319,7 +318,7 @@ function makeBoard3D(){
     if(c){
       ring.position.x = c.u-.5; ring.position.z = c.v-.5;
       ring.material.color.set(c.p ? 0xf2b84b : 0xffffff); ring.scale.setScalar(c.p ? .75 : 1);
-      const sq = sqAt(c.u,c.v);
+      const sq = c.sq || sqAt(c.u,c.v);
       if(sq){ const q = sqPos(sq); hover.position.x = q.x; hover.position.z = q.z; hover.visible = true; }
     }
     if(heldMesh){ heldMesh.visible = !!c; if(c) heldMesh.position.set(c.u-.5, .05, c.v-.5); }
@@ -349,7 +348,7 @@ const vid = $('vid'), arCv = $('ar'), ov = $('ov'), octx = ov.getContext('2d');
 let renderer, scene, camera, board, holder, vtex, stream, landmarker, arStream = null;
 let facing = 'environment', vw = 0, vh = 0, fpx = 1, box = {x:0,y:0,w:1,h:1,k:1};
 let placed = false, placeDir = null, placeYaw = 0;
-let boardSize = store.get('size', 0.32), camHeight = store.get('height', 0.38);
+const boardSize = 0.35; let fitMul = store.get('fit', 1), placeDist = 1, pinchPx = null;
 let debug = false;
 let calib = store.get('calib', {grab:0.032, rel:0.05});
 const FOV_LONG = 66*Math.PI/180;
@@ -370,19 +369,23 @@ function layout(){
   octx.setTransform(d,0,0,d,0,0);
 }
 function placeBoard(){
-  const f = new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);
-  if(f.y > -0.25){ flash('Apunta el celular más hacia la mesa y vuelve a tocar “Colocar tablero”', 2600); return; }
+  if(!vw){ flash('Espera a que cargue la cámara'); return; }
+  // rayo por un punto un poco arriba del centro, para que los botones no tapen el tablero
+  const f = new THREE.Vector3(0, (0.08*vh)/fpx, -1).normalize().applyQuaternion(camera.quaternion);
+  if(f.y > -0.2){ flash('Apunta el celular más hacia la mesa y vuelve a tocar “Colocar tablero”', 2600); return; }
   placeDir = f.clone();
   const fh = new THREE.Vector3(f.x,0,f.z).normalize();
   placeYaw = Math.atan2(-fh.x, -fh.z);
+  // distancia para que el tablero completo quepa en ~85% del ancho de la pantalla visible
+  const visW = Math.min(vw, innerWidth/box.k), tanH = (visW/2)/fpx;
+  placeDist = boardSize*1.12 / (0.85*2*tanH);
   placed = true; positionBoard();
   $('bPlace').classList.remove('main'); $('bPlace').textContent = 'Recolocar';
   flash('¡Listo! Haz la pinza sobre una pieza blanca', 2200);
 }
 function positionBoard(){
   if(!placeDir) return;
-  const t = camHeight / -placeDir.y;
-  holder.position.copy(placeDir).multiplyScalar(t);
+  holder.position.copy(placeDir).multiplyScalar(placeDist / fitMul);
   holder.rotation.set(0, placeYaw, 0);
   holder.scale.setScalar(boardSize);
   holder.visible = true;
@@ -393,6 +396,23 @@ function defaultCamQ(){ return new THREE.Quaternion().setFromEuler(new THREE.Eul
 let pinching = false, cntG = 0, cntR = 0, lostAt = 0, sm = null, lastLm = null, lastDist = null, sens = 0;
 let calibRun = null;
 const LINKS = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+// "imán": elige la casilla útil más cercana al cursor
+function nearestSq(u, v, list, maxD){
+  let best = null, bd = maxD;
+  for(const sq of list){ const c = FILES.indexOf(sq[0]), r = 8-(+sq[1]);
+    const d = Math.hypot(u*8-(c+.5), v*8-(r+.5)); if(d < bd){ bd = d; best = sq; } }
+  return best;
+}
+function snapSq(u, v){
+  if(held){
+    const legal = game.moves({square:held.from, verbose:true}).map(m=>m.to);
+    return nearestSq(u, v, legal.concat(held.from), 0.95) || sqAt(u,v);
+  }
+  if(!canGrab()) return sqAt(u,v);
+  const own = []; const bd = game.board();
+  for(let r=0;r<8;r++) for(let c=0;c<8;c++){ const p = bd[r][c]; if(p && p.color===game.turn() && game.moves({square:FILES[c]+(8-r)}).length) own.push(FILES[c]+(8-r)); }
+  return nearestSq(u, v, own, 0.85) || sqAt(u,v);
+}
 function imgToBoard(px, py){
   const dir = new THREE.Vector3((px - vw/2)/fpx, -(py - vh/2)/fpx, -1).normalize().applyQuaternion(camera.quaternion);
   holder.updateMatrixWorld();
@@ -410,7 +430,7 @@ function handFrame(){
   const wl = res.worldLandmarks && res.worldLandmarks[0];
   const now = performance.now();
   if(!lm){
-    lastLm = null; lastDist = null;
+    lastLm = null; lastDist = null; pinchPx = null;
     if(!lostAt) lostAt = now;
     if(now - lostAt > 450){ cur = null; sm = null; if(pinching){ pinching = false; if(held){ held = null; flash('Se perdió la mano, la pieza volvió a su sitio',1500); sendState(true);} } }
     return;
@@ -428,14 +448,15 @@ function handFrame(){
   else { cntR = dist > rT ? cntR+1 : 0; if(cntR >= 3){ pinching = false; cntG = 0; } }
   // punto de agarre: entre la punta del pulgar y del índice
   const px = (th.x+ix.x)/2*vw, py = (th.y+ix.y)/2*vh;
+  pinchPx = {x:px, y:py};
   if(!placed){ cur = null; return; }
   const b = imgToBoard(px, py);
   if(!b){ cur = null; return; }
   if(!sm) sm = {...b};
   const a = pinching ? .35 : .5; sm.u += (b.u-sm.u)*a; sm.v += (b.v-sm.v)*a;
-  cur = {u:sm.u, v:sm.v, p:pinching};
-  if(pinching && !was) grab(sqAt(cur.u,cur.v));
-  if(!pinching && was) drop(sqAt(cur.u,cur.v));
+  cur = {u:sm.u, v:sm.v, p:pinching, sq:snapSq(sm.u, sm.v)};
+  if(pinching && !was) grab(cur.sq);
+  if(!pinching && was) drop(cur.sq);
 }
 function drawOverlay(){
   const W = innerWidth, H = innerHeight;
@@ -448,9 +469,19 @@ function drawOverlay(){
     octx.beginPath(); for(const [a,b] of LINKS){ const A=P(lastLm[a]), B=P(lastLm[b]); octx.moveTo(...A); octx.lineTo(...B); } octx.stroke();
     for(let i=0;i<21;i++){ const [x,y]=P(lastLm[i]); octx.fillStyle = (i===4||i===8) ? '#f2b84b' : '#fff'; octx.beginPath(); octx.arc(x,y,(i===4||i===8)?7:4,0,7); octx.fill(); }
   }
+  // línea de los dedos al cursor
+  if(pinchPx && cur && placed){
+    const mir = facing==='user';
+    const toScr = (vx,vy) => { let x = box.x + vx*box.k; if(mir) x = W - x; return [x, box.y + vy*box.k]; };
+    const wp = holder.localToWorld(new THREE.Vector3(cur.u-.5, 0.003, cur.v-.5)).project(camera);
+    const [ax,ay] = toScr(pinchPx.x, pinchPx.y), [bx,by] = toScr((wp.x+1)/2*vw, (1-wp.y)/2*vh);
+    octx.setLineDash([6,6]); octx.lineWidth = 2; octx.strokeStyle = cur.p ? '#f2b84b' : '#ffffffcc';
+    octx.beginPath(); octx.moveTo(ax,ay); octx.lineTo(bx,by); octx.stroke(); octx.setLineDash([]);
+    octx.fillStyle = cur.p ? '#f2b84b' : '#fff'; octx.beginPath(); octx.arc(ax,ay,6,0,7); octx.fill();
+  }
   if(showHand){
     // medidor de pinza
-    const x = 16, y = H - 200, w = Math.min(260, W-32), h = 16, maxD = 0.12;
+    const x = 16, y = 96, w = Math.min(260, W-32), h = 16, maxD = 0.12;
     octx.fillStyle = '#000b'; octx.fillRect(x-8, y-30, w+16, 62);
     octx.fillStyle = '#fff'; octx.font = '600 14px Inter,sans-serif'; octx.textAlign='left';
     octx.fillText(lastDist==null ? 'No veo tu mano' : `Pulgar–índice: ${(lastDist*100).toFixed(1)} cm · ${pinching?'PINZA':'abierta'}`, x, y-12);
@@ -626,9 +657,8 @@ $('bPlace').onclick = () => placeBoard();
 $('bCalib').onclick = () => runCalib();
 $('bDebug').onclick = () => { debug = !debug; $('bDebug').classList.toggle('on', debug); };
 $('bSet').onclick = () => $('panel').classList.toggle('hide');
-$('rSize').value = boardSize; $('rHeight').value = camHeight;
-$('rSize').oninput = e => { boardSize = +e.target.value; store.set('size', boardSize); };
-$('rHeight').oninput = e => { camHeight = +e.target.value; store.set('height', camHeight); };
+$('rSize').value = fitMul;
+$('rSize').oninput = e => { fitMul = +e.target.value; store.set('fit', fitMul); };
 $('rSens').oninput = e => { sens = +e.target.value; };
 $('bView').onclick = () => { $('joinBox').classList.remove('hide'); $('joinCode').focus(); };
 $('selMode').value = store.get('mode','ai'); $('selLevel').value = store.get('level','1');
